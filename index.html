@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Panasonic IPTV</title>
+<link rel="stylesheet" type="text/css" href="style.css">
+</head>
+<body>
+<div id="login" class="page">
+  <h1>IPTV</h1>
+  <p>Xtream Codes prijava</p>
+  <label>Server URL</label>
+  <input id="server" type="text" value="http://">
+  <label>Korisničko ime</label>
+  <input id="user" type="text">
+  <label>Lozinka</label>
+  <input id="pass" type="text">
+  <button id="loginBtn">PRIJAVA</button>
+  <div id="msg"></div>
+</div>
+
+<div id="main" class="page hidden">
+  <div class="top">
+    <h1>TV KANALI</h1>
+    <button id="backBtn">ODJAVA</button>
+  </div>
+  <div id="cats" class="cats"></div>
+  <div id="channels" class="channels"></div>
+</div>
+
+<div id="player" class="player hidden">
+  <video id="video" width="1920" height="1080" controls></video>
+  <div id="playerTitle"></div>
+  <button id="closePlayer">NATRAG</button>
+</div>
+
+<script type="text/javascript">
+var categories=[], channels=[], currentCategory=-1;
+var server="", user="", pass="";
+
+function $(id){return document.getElementById(id);}
+function cleanServer(s){
+  s=s.replace(/^\s+|\s+$/g,"");
+  while(s.charAt(s.length-1)=="/") s=s.substring(0,s.length-1);
+  return s;
+}
+function xhr(url, ok, fail){
+  var x=new XMLHttpRequest();
+  x.onreadystatechange=function(){
+    if(x.readyState==4){
+      if(x.status>=200 && x.status<300){
+        try{ok(JSON.parse(x.responseText));}catch(e){fail("Neispravan odgovor servera");}
+      }else{fail("Server nije dostupan ("+x.status+")");}
+    }
+  };
+  x.open("GET",url,true);
+  x.send(null);
+}
+function login(){
+  server=cleanServer($("server").value);
+  user=$("user").value;
+  pass=$("pass").value;
+  if(!server || !user || !pass){$("msg").innerHTML="Upiši sva tri podatka.";return;}
+  $("msg").innerHTML="Spajanje...";
+  var url=server+"/player_api.php?username="+encodeURIComponent(user)+"&password="+encodeURIComponent(pass);
+  xhr(url,function(data){
+    if(!data || !data.user_info){$("msg").innerHTML="Prijava nije uspjela.";return;}
+    $("login").className="page hidden";
+    $("main").className="page";
+    loadCategories();
+  },function(e){$("msg").innerHTML=e;});
+}
+function loadCategories(){
+  $("channels").innerHTML="Učitavanje...";
+  var url=server+"/player_api.php?username="+encodeURIComponent(user)+"&password="+encodeURIComponent(pass)+"&action=get_live_categories";
+  xhr(url,function(data){
+    categories=data||[];
+    renderCategories();
+    if(categories.length){loadChannels(categories[0].category_id);}
+    else{loadChannels("0");}
+  },function(){loadChannels("0");});
+}
+function renderCategories(){
+  var h='<div class="cat active" id="cat0" onclick="loadChannels(0)">SVE</div>';
+  var i;
+  for(i=0;i<categories.length;i++){
+    h+='<div class="cat" id="cat'+i+'" onclick="loadChannels(\''+categories[i].category_id+'\')">'+escapeHtml(categories[i].category_name)+'</div>';
+  }
+  $("cats").innerHTML=h;
+}
+function loadChannels(cat){
+  currentCategory=cat;
+  $("channels").innerHTML="Učitavanje kanala...";
+  var url=server+"/player_api.php?username="+encodeURIComponent(user)+"&password="+encodeURIComponent(pass)+"&action=get_live_streams";
+  if(cat && cat!="0") url+="&category_id="+encodeURIComponent(cat);
+  xhr(url,function(data){
+    channels=data||[];
+    renderChannels();
+  },function(e){$("channels").innerHTML=e;});
+}
+function renderChannels(){
+  var h="",i;
+  for(i=0;i<channels.length;i++){
+    var c=channels[i];
+    h+='<button class="channel" onclick="playChannel('+i+')">'+escapeHtml((i+1)+". "+(c.name||"Kanal"))+'</button>';
+  }
+  $("channels").innerHTML=h||"Nema kanala.";
+}
+function playChannel(i){
+  var c=channels[i];
+  var ext=c.container_extension||"m3u8";
+  var url=server+"/live/"+encodeURIComponent(user)+"/"+encodeURIComponent(pass)+"/"+c.stream_id+"."+ext;
+  $("video").src=url;
+  $("playerTitle").innerHTML=escapeHtml(c.name||"Kanal");
+  $("player").className="player";
+  try{$("video").play();}catch(e){}
+}
+function closePlayer(){
+  try{$("video").pause();}catch(e){}
+  $("video").src="";
+  $("player").className="player hidden";
+}
+function escapeHtml(s){
+  s=String(s);
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+$("loginBtn").onclick=login;
+$("closePlayer").onclick=closePlayer;
+$("backBtn").onclick=function(){
+  server="";user="";pass="";
+  $("main").className="page hidden";
+  $("login").className="page";
+};
+document.onkeydown=function(e){
+  e=e||window.event;
+  var k=e.keyCode;
+  if(k==27 || k==8){
+    if($("player").className.indexOf("hidden")==-1){closePlayer();return false;}
+  }
+};
+
+</script>
+</body>
+</html>
